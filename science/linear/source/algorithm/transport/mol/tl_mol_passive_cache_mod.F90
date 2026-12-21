@@ -14,13 +14,19 @@
 !>          tl_passive_cache_end. Reuse requires the same linearisation
 !>          field, wind and direction. The first few reuses on each rank are
 !>          checked against a fresh recomputation and any difference is a
-!>          fatal error.
+!>          fatal error. With passive_cache_check_all, every reuse is
+!>          checked, including the clean halo, and differences are counted
+!>          by mol_passive_cache_check_mod instead.
 module tl_mol_passive_cache_mod
 
-  use constants_mod, only: i_def, l_def, r_def
-  use field_mod,     only: field_type, field_proxy_type
-  use log_mod,       only: log_event, log_scratch_space, &
-                           LOG_LEVEL_ERROR, LOG_LEVEL_INFO
+  use constants_mod,              only: i_def, l_def, r_def
+  use field_mod,                  only: field_type, field_proxy_type
+  use linear_config_mod,          only: passive_cache_check_all
+  use log_mod,                    only: log_event, log_scratch_space, &
+                                        LOG_LEVEL_ERROR, LOG_LEVEL_INFO
+  use mol_passive_cache_check_mod, only: passive_cache_stats_type,  &
+                                         passive_cache_compare,     &
+                                         passive_cache_check_report
 
   implicit none
 
@@ -46,6 +52,8 @@ module tl_mol_passive_cache_mod
 
   logical(kind=l_def), save :: enabled = .false.
 
+  type(passive_cache_stats_type), save :: check_stats
+
   public :: tl_passive_cache_begin
   public :: tl_passive_cache_end
   public :: tl_passive_cache_lookup
@@ -70,6 +78,9 @@ contains
     enabled = .false.
     call invalidate( tl_w3_passive_cache )
     call invalidate( tl_wt_passive_cache )
+    if ( passive_cache_check_all ) then
+      call passive_cache_check_report( check_stats, 'TL passive cache' )
+    end if
   end subroutine tl_passive_cache_end
 
   !> @brief Find whether a cache entry can be used and reused.
@@ -120,7 +131,8 @@ contains
 
   !> @brief Whether this cache reuse should be checked by recomputation.
   !> @param[in,out] cache  Cache entry
-  !> @return        check  True for the first max_checks reuses on this rank
+  !> @return        check  True for the first max_checks reuses on this rank,
+  !>                       or for every reuse with passive_cache_check_all
   function tl_passive_cache_should_check( cache ) result( check )
     implicit none
     type(tl_passive_cache_type), intent(inout) :: cache
@@ -128,6 +140,7 @@ contains
 
     check = ( cache%n_checked < max_checks )
     if ( check ) cache%n_checked = cache%n_checked + 1_i_def
+    if ( passive_cache_check_all ) check = .true.
   end function tl_passive_cache_should_check
 
   !> @brief Abort unless two fields have bitwise-identical owned dofs.
@@ -145,6 +158,13 @@ contains
     type(field_proxy_type) :: cached_proxy, fresh_proxy
     integer(kind=i_def)    :: last_dof_owned
     real(kind=r_def)       :: max_diff
+
+    if ( passive_cache_check_all ) then
+      call passive_cache_compare( check_stats,                              &
+                                  'TL passive cache: ' // trim(cache%label), &
+                                  name, cached, fresh )
+      return
+    end if
 
     cached_proxy = cached%get_proxy()
     fresh_proxy  = fresh%get_proxy()
