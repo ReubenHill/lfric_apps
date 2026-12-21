@@ -27,6 +27,7 @@ module psykal_lite_gen_lookup_tables_psy_mod
     use mesh_mod, only: mesh_type
     use stencil_dofmap_mod, only: STENCIL_CROSS
     use stencil_dofmap_mod, only: stencil_dofmap_type
+    use timing_mod, only: start_timing, stop_timing, tik, LPROF
     integer(kind=i_def), intent(in) :: order, nindices
     type(r_tran_field_type), intent(in) :: tracer, coeff, reconstruction
     type(integer_field_type), intent(in) :: lookup_poly1d_field, set_counts_poly1d_field, lookup_poly1d_field_dummy, &
@@ -60,6 +61,7 @@ module psykal_lite_gen_lookup_tables_psy_mod
     integer(kind=i_def), pointer :: lookup_poly1d_field_dummy_stencil_size(:)
     integer(kind=i_def), pointer :: lookup_poly1d_field_dummy_stencil_dofmap(:,:,:)
     type(stencil_dofmap_type), pointer :: lookup_poly1d_field_dummy_stencil_map
+    integer(tik) :: id_halo
 
     nullify( set_counts_poly1d_field_dummy_data, lookup_poly1d_field_dummy_data, set_counts_poly1d_field_data, &
              lookup_poly1d_field_data, reconstruction_data, coeff_data, tracer_data, &
@@ -146,6 +148,7 @@ module psykal_lite_gen_lookup_tables_psy_mod
     !
     ! Call kernels and communication routines
     !
+    if ( LPROF ) call start_timing( id_halo, 'atl.lookup_gen_poly1d_halo' )
     if (tracer_proxy%is_dirty(depth=loop_halo_depth)) then
       call tracer_proxy%halo_exchange(depth=loop_halo_depth)
     end if
@@ -161,6 +164,7 @@ module psykal_lite_gen_lookup_tables_psy_mod
     if (set_counts_poly1d_field_proxy%is_dirty(depth=loop_halo_depth + stencil_extent)) then
       call set_counts_poly1d_field_proxy%halo_exchange(depth=loop_halo_depth + stencil_extent)
     end if
+    if ( LPROF ) call stop_timing( id_halo, 'atl.lookup_gen_poly1d_halo' )
     do cell = loop0_start, loop0_stop, 1
       call gen_poly1d_lookup_code(nlayers_tracer, tracer_data, coeff_data, reconstruction_data, lookup_poly1d_field_data, &
 &set_counts_poly1d_field_data, lookup_poly1d_field_dummy_data, lookup_poly1d_field_dummy_stencil_size(cell), &
@@ -188,6 +192,7 @@ module psykal_lite_gen_lookup_tables_psy_mod
     use mesh_mod, only: mesh_type
     use stencil_dofmap_mod, only: STENCIL_REGION
     use stencil_dofmap_mod, only: stencil_dofmap_type
+    use timing_mod, only: start_timing, stop_timing, tik, LPROF
     integer(kind=i_def), intent(in) :: stencil_size, nindices
     type(r_tran_field_type), intent(in) :: tracer, coeff, reconstruction
     type(integer_field_type), intent(in) :: lookup_poly2d_field, set_counts_poly2d_field, lookup_poly2d_field_dummy, &
@@ -221,6 +226,7 @@ module psykal_lite_gen_lookup_tables_psy_mod
     integer(kind=i_def), pointer :: lookup_poly2d_field_dummy_stencil_size(:)
     integer(kind=i_def), pointer :: lookup_poly2d_field_dummy_stencil_dofmap(:,:,:)
     type(stencil_dofmap_type), pointer :: lookup_poly2d_field_dummy_stencil_map
+    integer(tik) :: id_halo
 
     nullify( set_counts_poly2d_field_dummy_data, lookup_poly2d_field_dummy_data, set_counts_poly2d_field_data, &
              lookup_poly2d_field_data, reconstruction_data, coeff_data, tracer_data, &
@@ -307,6 +313,7 @@ module psykal_lite_gen_lookup_tables_psy_mod
     !
     ! Call kernels and communication routines
     !
+    if ( LPROF ) call start_timing( id_halo, 'atl.lookup_gen_poly2d_halo' )
     if (tracer_proxy%is_dirty(depth=loop_halo_depth)) then
       call tracer_proxy%halo_exchange(depth=loop_halo_depth)
     end if
@@ -322,6 +329,7 @@ module psykal_lite_gen_lookup_tables_psy_mod
     if (set_counts_poly2d_field_proxy%is_dirty(depth=loop_halo_depth + stencil_extent)) then
       call set_counts_poly2d_field_proxy%halo_exchange(depth=loop_halo_depth + stencil_extent)
     end if
+    if ( LPROF ) call stop_timing( id_halo, 'atl.lookup_gen_poly2d_halo' )
     do cell = loop0_start, loop0_stop, 1
       call gen_poly2d_lookup_code(nlayers_tracer, tracer_data, coeff_data, reconstruction_data, lookup_poly2d_field_data, &
 &set_counts_poly2d_field_data, lookup_poly2d_field_dummy_data, lookup_poly2d_field_dummy_stencil_size(cell), &
@@ -348,6 +356,7 @@ module psykal_lite_gen_lookup_tables_psy_mod
     use gen_poly_adv_upd_lookup_kernel_mod, only: gen_poly_adv_upd_lookup_code
     use mesh_mod, only: mesh_type
     use stencil_2D_dofmap_mod, only: stencil_2D_dofmap_type, STENCIL_2D_CROSS
+    use timing_mod, only: start_timing, stop_timing, tik, LPROF
     integer(kind=i_def), intent(in) :: nsets_max, nindices
     type(r_tran_field_type), intent(in) :: advective, reconstruction_big_halo, wind_big_halo
     type(integer_field_type), intent(in) :: lookup_field, set_counts_field, lookup_field_dummy, set_counts_field_dummy
@@ -388,6 +397,7 @@ module psykal_lite_gen_lookup_tables_psy_mod
     integer(kind=i_def), pointer :: reconstruction_big_halo_stencil_size(:,:)
     integer(kind=i_def), pointer :: reconstruction_big_halo_stencil_dofmap(:,:,:,:)
     type(stencil_2D_dofmap_type), pointer :: reconstruction_big_halo_stencil_map
+    integer(tik) :: id_halo
 
     nullify( set_counts_field_dummy_data, lookup_field_dummy_data, set_counts_field_data, &
              lookup_field_data, wind_big_halo_data, reconstruction_big_halo_data, advective_data, &
@@ -486,6 +496,7 @@ module psykal_lite_gen_lookup_tables_psy_mod
     !
     ! Call kernels and communication routines
     !
+    if ( LPROF ) call start_timing( id_halo, 'atl.lookup_gen_wtheta_halo' )
     if (advective_proxy%is_dirty(depth=loop_halo_depth)) then
       call advective_proxy%halo_exchange(depth=loop_halo_depth)
     end if
@@ -501,6 +512,7 @@ module psykal_lite_gen_lookup_tables_psy_mod
     if (set_counts_field_proxy%is_dirty(depth=loop_halo_depth + stencil_extent)) then
       call set_counts_field_proxy%halo_exchange(depth=loop_halo_depth + stencil_extent)
     end if
+    if ( LPROF ) call stop_timing( id_halo, 'atl.lookup_gen_wtheta_halo' )
     do cell = loop0_start, loop0_stop, 1
       call gen_poly_adv_upd_lookup_code(nlayers_advective, advective_data, reconstruction_big_halo_data, &
 &reconstruction_big_halo_stencil_size(:,cell), reconstruction_big_halo_max_branch_length, &
@@ -530,6 +542,7 @@ lookup_field_dummy, set_counts_field_dummy, nsets_max, nindices, stencil_extent,
     use gen_w3h_adv_upd_lookup_kernel_mod, only: gen_w3h_adv_upd_lookup_code
     use mesh_mod, only: mesh_type
     use stencil_2D_dofmap_mod, only: stencil_2D_dofmap_type, STENCIL_2D_CROSS
+    use timing_mod, only: start_timing, stop_timing, tik, LPROF
     integer(kind=i_def), intent(in) :: nsets_max, nindices
     type(r_tran_field_type), intent(in) :: advective_increment, wind
     type(operator_type), intent(in) :: m3_inv
@@ -568,6 +581,7 @@ lookup_field_dummy, set_counts_field_dummy, nsets_max, nindices, stencil_extent,
     integer(kind=i_def), pointer :: wind_stencil_size(:,:)
     integer(kind=i_def), pointer :: wind_stencil_dofmap(:,:,:,:)
     type(stencil_2D_dofmap_type), pointer :: wind_stencil_map
+    integer(tik) :: id_halo
 
     nullify( m3_inv_local_stencil, set_counts_field_dummy_data, lookup_field_dummy_data, &
              set_counts_field_data, lookup_field_data, wind_data, advective_increment_data, &
@@ -655,6 +669,7 @@ lookup_field_dummy, set_counts_field_dummy, nsets_max, nindices, stencil_extent,
     ! Call kernels and communication routines
     !
 
+    if ( LPROF ) call start_timing( id_halo, 'atl.lookup_gen_w3h_halo' )
     if (advective_increment_proxy%is_dirty(depth=loop_halo_depth)) then
       call advective_increment_proxy%halo_exchange(depth=loop_halo_depth)
     end if
@@ -667,6 +682,7 @@ lookup_field_dummy, set_counts_field_dummy, nsets_max, nindices, stencil_extent,
     if (set_counts_field_proxy%is_dirty(depth=loop_halo_depth + stencil_extent)) then
       call set_counts_field_proxy%halo_exchange(depth=loop_halo_depth + stencil_extent)
     end if
+    if ( LPROF ) call stop_timing( id_halo, 'atl.lookup_gen_w3h_halo' )
     do cell = loop0_start, loop0_stop, 1
       call gen_w3h_adv_upd_lookup_code(cell, nlayers_advective_increment, advective_increment_data, wind_data, &
 &wind_stencil_size(:,cell), wind_max_branch_length, wind_stencil_dofmap(:,:,:,cell), m3_inv_proxy%ncell_3d, &

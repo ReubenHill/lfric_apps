@@ -42,6 +42,8 @@ module atl_advective_and_flux_alg_mod
   use function_space_mod,                  only: function_space_type
   use fs_continuity_mod,                   only: W3, Wtheta
   use finite_element_config_mod,           only: element_order_h, element_order_v
+  use timing_mod,                          only: start_timing, stop_timing, &
+                                                 tik, LPROF
   use atl_mol_passive_cache_mod,           only: w3_passive_cache,               &
                                                  atl_passive_cache_lookup,       &
                                                  atl_passive_cache_should_check, &
@@ -124,6 +126,11 @@ contains
     type(integer_field_type),    pointer :: set_count_w3h_field
     integer(kind=i_def)                  :: nsets
     integer(kind=i_def)                  :: nindices
+    integer(tik)                         :: id_adj_w3_update
+    integer(tik)                         :: id_adj_w3_reconstruct
+    integer(tik)                         :: id_adj_w3h_init
+    integer(tik)                         :: id_adj_w3h_copy_and_invoke
+    integer(tik)                         :: id_adj_wtheta_update
 
     nullify(mesh, recon_fs, m3_inv, lookup_w3h, lookup_w3h_field, set_count_w3h_field)
 
@@ -218,6 +225,7 @@ contains
 
         ! Compute the advective update m3_inv * u.grad(density)
         if ( do_advective ) then
+          if ( LPROF ) call start_timing( id_adj_w3_update, 'atl.w3_advective_update' )
 
           call adv_inc_1%initialise( density%get_function_space() )
           call adv_inc_2%initialise( density%get_function_space() )
@@ -246,12 +254,15 @@ contains
             ! kernel invoke skips their halo exchanges.
             reuse_big_halo = ( use_cache .and. w3_passive_cache%halo_valid )
             if ( .not. reuse_big_halo ) then
+              if ( LPROF ) call start_timing( id_adj_w3h_init, 'atl.w3h_field_init' )
               call ls_reconstruction_field_big_halo%initialise( ls_reconstruction_field%get_function_space(), &
                                                                 halo_depth=stencil_depth + 1_i_def )
               call ls_wind_big_halo%initialise( ls_wind%get_function_space(), &
                                                   halo_depth=stencil_depth + 1_i_def )
+              if ( LPROF ) call stop_timing( id_adj_w3h_init, 'atl.w3h_field_init' )
             end if
 
+            if ( LPROF ) call start_timing( id_adj_w3h_copy_and_invoke, 'atl.w3h_copy_and_invoke' )
             if ( .not. reuse_big_halo ) then
               call invoke( setval_X( ls_reconstruction_field_big_halo, ls_reconstruction_field ), &
                            setval_X( ls_wind_big_halo, ls_wind ) )
@@ -271,6 +282,7 @@ contains
                                                                stencil_depth,                    &
                                                                wind,                             &
                                                                m3_inv ) )
+            if ( LPROF ) call stop_timing( id_adj_w3h_copy_and_invoke, 'atl.w3h_copy_and_invoke' )
 
             lookup_w3h => adj_lookup_table_cache%get_lookup_w3h_adv_upd(ls_wind%which_function_space())
             lookup_w3h_field => lookup_w3h%get_lookup_field()
@@ -283,6 +295,7 @@ contains
                                                             nsets, nindices )
           end if
 
+          if ( LPROF ) call stop_timing( id_adj_w3_update, 'atl.w3_advective_update' )
         end if
 
         if ( do_flux ) then
@@ -311,10 +324,12 @@ contains
 
         end if
 
+        if ( LPROF ) call start_timing( id_adj_w3_reconstruct, 'atl.w3_reconstruct' )
         call atl_reconstruct_w3_field_alg( config,                                        &
                                            reconstruction_field, density, ls_density,     &
                                            direction, transport_metadata, final_rk_stage, &
                                            adj_lookup_table_cache )
+        if ( LPROF ) call stop_timing( id_adj_w3_reconstruct, 'atl.w3_reconstruct' )
 
       case ( Wtheta )
         if ( do_flux ) then
@@ -322,10 +337,12 @@ contains
         end if
 
         if ( do_advective ) then
+          if ( LPROF ) call start_timing( id_adj_wtheta_update, 'atl.wtheta_advective_update' )
           call atl_wt_advective_update_alg( config,                                            &
                                             adv_inc, density, wind, ls_density, ls_wind,       &
                                             dt, direction, transport_metadata, final_rk_stage, &
                                             adj_lookup_table_cache )
+          if ( LPROF ) call stop_timing( id_adj_wtheta_update, 'atl.wtheta_advective_update' )
         end if
 
       case default

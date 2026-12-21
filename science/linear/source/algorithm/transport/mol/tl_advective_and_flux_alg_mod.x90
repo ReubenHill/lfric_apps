@@ -34,6 +34,8 @@ module tl_advective_and_flux_alg_mod
   use function_space_mod,                 only: function_space_type
   use fs_continuity_mod,                  only: W3, Wtheta
   use finite_element_config_mod,          only: element_order_h, element_order_v
+  use timing_mod,                         only: start_timing, stop_timing, &
+                                                tik, LPROF
   use tl_mol_passive_cache_mod,           only: tl_w3_passive_cache,           &
                                                 tl_passive_cache_lookup,       &
                                                 tl_passive_cache_should_check, &
@@ -101,6 +103,11 @@ contains
     logical(kind=l_def)                :: do_vertical
     type(operator_type), pointer       :: m3_inv => null()
     integer(kind=i_def), parameter     :: stencil_depth = 1
+    integer(tik)                       :: id_passive_recon
+    integer(tik)                       :: id_active_recon
+    integer(tik)                       :: id_flux
+    integer(tik)                       :: id_advective_update
+    integer(tik)                       :: id_wtheta_update
 
     mesh => density%get_mesh()
 
@@ -153,6 +160,7 @@ contains
         if ( cache_hit ) check_cache = tl_passive_cache_should_check( tl_w3_passive_cache )
 
         ! Reconstruct W3 variables in multidata fields
+        if ( LPROF ) call start_timing( id_passive_recon, 'tl.w3_passive_recon' )
         if ( .not. cache_hit ) then
           call ls_reconstruction_field%initialise( vector_space=recon_fs )
           call reconstruct_w3_field_alg(config, ls_reconstruction_field, &
@@ -169,12 +177,16 @@ contains
                                                  ls_reconstruction_field_local, &
                                                  'reconstruction' )
         end if
+        if ( LPROF ) call stop_timing( id_passive_recon, 'tl.w3_passive_recon' )
 
+        if ( LPROF ) call start_timing( id_active_recon, 'tl.w3_active_recon' )
         call tl_reconstruct_w3_field_alg(config, reconstruction_field,   &
                                          density, ls_density, direction, &
                                          transport_metadata, final_rk_stage)
+        if ( LPROF ) call stop_timing( id_active_recon, 'tl.w3_active_recon' )
 
         if ( do_flux ) then
+          if ( LPROF ) call start_timing( id_flux, 'tl.w3_flux' )
           ! Obtain mass flux F = rho * u_ls + rho_ls * u
           if ( do_horizontal ) then
             ! To properly initialise mass_flux_2, we need to call kernel twice -
@@ -200,10 +212,12 @@ contains
                          tl_vertical_mass_flux_kernel_type(mass_flux_2, ls_wind, wind,  &
                                                            ls_reconstruction_field) )
           end if
+          if ( LPROF ) call stop_timing( id_flux, 'tl.w3_flux' )
         end if
 
         ! Compute the advective update m3_inv * u.grad(density)
         if ( do_advective ) then
+          if ( LPROF ) call start_timing( id_advective_update, 'tl.w3_advective_update' )
           call adv_inc_1%initialise( density%get_function_space() )
           call adv_inc_2%initialise( density%get_function_space() )
 
@@ -227,14 +241,17 @@ contains
           ! Obtain final increment by combining these two:
           ! df' = ls_u.grad(f') + u'.grad(ls_f) )
           call invoke( X_plus_Y(adv_inc, adv_inc_1, adv_inc_2) )
+          if ( LPROF ) call stop_timing( id_advective_update, 'tl.w3_advective_update' )
         end if
 
       case ( Wtheta )
         if ( do_advective ) then
+          if ( LPROF ) call start_timing( id_wtheta_update, 'tl.wtheta_advective_update' )
           call tl_wt_advective_update_alg(config, adv_inc, density, wind, &
                                           ls_density, ls_wind, dt,        &
                                           direction, transport_metadata,  &
                                           final_rk_stage)
+          if ( LPROF ) call stop_timing( id_wtheta_update, 'tl.wtheta_advective_update' )
         end if
         if ( do_flux ) then
           call log_event('Wtheta flux is undefined', LOG_LEVEL_ERROR)

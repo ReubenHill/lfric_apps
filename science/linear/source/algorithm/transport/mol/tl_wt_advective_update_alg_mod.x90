@@ -54,6 +54,8 @@ module tl_wt_advective_update_alg_mod
   use poly_adv_update_kernel_mod,         only: poly_adv_update_kernel_type
   use polyh_wtheta_koren_kernel_mod,      only: polyh_wtheta_koren_kernel_type
   use remap_on_extended_mesh_alg_mod,     only: remap_on_extended_mesh
+  use timing_mod,                         only: start_timing, stop_timing, &
+                                                tik, LPROF
   use tl_mol_passive_cache_mod,           only: tl_wt_passive_cache,           &
                                                 tl_passive_cache_lookup,       &
                                                 tl_passive_cache_should_check, &
@@ -121,6 +123,9 @@ contains
     type(integer_field_type),  pointer :: face_selector_ns
     type(field_type),          pointer :: mt_lumped_inv
     type(mesh_type),           pointer :: mesh
+    integer(tik)                       :: id_wind_split
+    integer(tik)                       :: id_hori_active
+    integer(tik)                       :: id_vert_update
 
     mesh => wind%get_mesh()
     call u_grad_f%initialise( adv_field%get_function_space() )
@@ -166,6 +171,7 @@ contains
                                                 face_selector_ew,              &
                                                 face_selector_ns) )
 
+        if ( LPROF ) call start_timing( id_wind_split, 'tl.wtheta_passive_wind_split' )
         if ( .not. cache_hit ) then
           call ls_wind_h%initialise(w2h_fs)
           call ls_wind_v%initialise(w2v_fs)
@@ -183,10 +189,13 @@ contains
           call tl_passive_cache_check_identical( tl_wt_passive_cache, ls_wind_v, &
                                                  ls_wind_v_local, 'wind_v' )
         end if
+        if ( LPROF ) call stop_timing( id_wind_split, 'tl.wtheta_passive_wind_split' )
 
         ! Horizontal update of ls_u grad pert_f
+        if ( LPROF ) call start_timing( id_hori_active, 'tl.wtheta_hori_active' )
         call hori_wt_update_alg(config, u_grad_f, ls_wind_h, ls_wind_h,        &
                                 adv_field, transport_metadata)
+        if ( LPROF ) call stop_timing( id_hori_active, 'tl.wtheta_hori_active' )
         ! Horizontal update of pert_u grad ls_f
         call tl_hori_wt_passive_update_alg(config, u_grad_ls_f, wind_h,        &
                                            ls_wind_h, ls_adv_field,            &
@@ -201,14 +210,18 @@ contains
         end if
 
         ! Vertical update
+        if ( LPROF ) call start_timing( id_vert_update, 'tl.wtheta_vert_update' )
         call tl_vert_wt_update_alg(config, u_grad_f, wind_v, adv_field,        &
                                    ls_wind_v, ls_adv_field,                    &
                                    transport_metadata, final_rk_stage)
+        if ( LPROF ) call stop_timing( id_vert_update, 'tl.wtheta_vert_update' )
 
       case ( direction_h )
         ! Horizontal update of ls_u grad pert_f
+        if ( LPROF ) call start_timing( id_hori_active, 'tl.wtheta_hori_active' )
         call hori_wt_update_alg(config, u_grad_f, ls_wind, ls_wind,            &
                                 adv_field, transport_metadata)
+        if ( LPROF ) call stop_timing( id_hori_active, 'tl.wtheta_hori_active' )
         ! Horizontal update of pert_u grad ls_f
         call tl_hori_wt_passive_update_alg(config, u_grad_ls_f, wind, ls_wind, &
                                            ls_adv_field, transport_metadata,   &
@@ -218,9 +231,11 @@ contains
         call invoke( inc_X_plus_Y(u_grad_f, u_grad_ls_f) )
 
       case ( direction_v )
+        if ( LPROF ) call start_timing( id_vert_update, 'tl.wtheta_vert_update' )
         call tl_vert_wt_update_alg(config, u_grad_f, wind, adv_field,          &
                                    ls_wind, ls_adv_field,                      &
                                    transport_metadata, final_rk_stage)
+        if ( LPROF ) call stop_timing( id_vert_update, 'tl.wtheta_vert_update' )
       case default
         call log_event('T.L. advective update: direction not recognised', LOG_LEVEL_ERROR)
       end select
@@ -270,7 +285,10 @@ contains
     type(field_type), target  :: h_reconstruction_local
     type(field_type), pointer :: h_reconstruction
     integer(kind=i_def)       :: stencil_extent
+    integer(tik)              :: id_passive
+    integer(tik)              :: id_recon
 
+    if ( LPROF ) call start_timing( id_passive, 'tl.wtheta_hori_passive' )
 
     if ( use_cache ) then
       h_reconstruction => tl_wt_passive_cache%recon
@@ -278,6 +296,7 @@ contains
       h_reconstruction => h_reconstruction_local
     end if
 
+    if ( LPROF ) call start_timing( id_recon, 'tl.wtheta_hori_passive_recon' )
     if ( .not. cache_hit ) then
       call tl_hori_wt_passive_reconstruct(config, h_reconstruction, wind, &
                                           ls_field, transport_metadata)
@@ -288,6 +307,7 @@ contains
                                              h_reconstruction_local,                &
                                              'horizontal reconstruction' )
     end if
+    if ( LPROF ) call stop_timing( id_recon, 'tl.wtheta_hori_passive_recon' )
 
     ! A reused reconstruction keeps its clean halo, so this invoke skips its
     ! halo exchange
@@ -299,6 +319,7 @@ contains
                                              wind,                 &
                                              wind_dir, stencil_extent))
 
+    if ( LPROF ) call stop_timing( id_passive, 'tl.wtheta_hori_passive' )
 
   end subroutine tl_hori_wt_passive_update_alg
 

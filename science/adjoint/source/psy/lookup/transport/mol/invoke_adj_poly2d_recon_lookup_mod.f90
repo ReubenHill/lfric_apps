@@ -24,6 +24,7 @@ module invoke_adj_poly2d_recon_lookup_mod
     use adj_polynd_recon_zeroing_kernel_mod, only: adj_polynd_recon_zeroing_code
     use adj_poly2d_recon_lookup_kernel_mod, only: adj_poly2d_recon_lookup_code
     use mesh_mod, only: mesh_type
+    use timing_mod, only: start_timing, stop_timing, tik, LPROF
     integer(kind=i_def), intent(in) :: nsets, nindices, stencil_extent
     type(r_tran_field_type), intent(in) :: reconstruction, tracer, coeff
     type(integer_field_type), intent(in) :: lookup_poly2d_field, set_count_poly2d_field
@@ -45,6 +46,7 @@ module invoke_adj_poly2d_recon_lookup_mod
 &undf_adspc4_set_count_poly2d_field, ndf_adspc5_coeff, undf_adspc5_coeff
     integer(kind=i_def) :: max_halo_depth_mesh
     type(mesh_type), pointer :: mesh
+    integer(tik) :: id_halo
 
     nullify( set_count_poly2d_field_data, lookup_poly2d_field_data, &
              coeff_data, tracer_data, reconstruction_data, &
@@ -119,12 +121,14 @@ module invoke_adj_poly2d_recon_lookup_mod
     ! Call kernels and communication routines
     !
     ! EDIT(JC): Halo exch for ADJ stencil.
+    if ( LPROF ) call start_timing( id_halo, 'atl.w3_recon_2d_halo' )
     if (reconstruction_proxy%is_dirty(depth=stencil_extent)) then
       call reconstruction_proxy%halo_exchange(depth=stencil_extent)
     end if
     if (coeff_proxy%is_dirty(depth=stencil_extent)) then
       call coeff_proxy%halo_exchange(depth=stencil_extent)
     end if
+    if ( LPROF ) call stop_timing( id_halo, 'atl.w3_recon_2d_halo' )
 
     !$omp parallel default(shared), private(cell)
     !$omp do schedule(static)

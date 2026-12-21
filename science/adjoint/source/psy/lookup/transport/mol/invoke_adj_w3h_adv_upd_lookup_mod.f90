@@ -54,6 +54,8 @@ module invoke_adj_w3h_adv_upd_lookup_mod
                                                  r_tran_field_proxy_type
     use stencil_2D_dofmap_mod,             only: stencil_2D_dofmap_type, &
                                                  STENCIL_2D_CROSS
+    use timing_mod,                        only: start_timing, stop_timing, &
+                                                 tik, LPROF
 
     implicit none
 
@@ -106,6 +108,8 @@ module invoke_adj_w3h_adv_upd_lookup_mod
     integer(kind=i_def),                pointer :: wind_stencil_size(:,:)
     integer(kind=i_def),                pointer :: wind_stencil_dofmap(:,:,:,:)
     type(stencil_2D_dofmap_type),       pointer :: wind_stencil_map
+    integer(tik)                                :: id_halo
+    integer(tik)                                :: id_kernel
 
     nullify( m3_inv_local_stencil, &
              wind_data, tracer_data, advective_increment_data, &
@@ -187,13 +191,16 @@ module invoke_adj_w3h_adv_upd_lookup_mod
     !
     ! Call kernels and communication routines
     !
+    if ( LPROF ) call start_timing( id_halo, 'atl.w3h_lookup_halo' )
     if ( wind_proxy%is_dirty(depth=stencil_extent) ) then
       call wind_proxy%halo_exchange(depth=stencil_extent)
     end if
     if ( advective_increment_proxy%is_dirty(depth=stencil_extent) ) then
       call advective_increment_proxy%halo_exchange(depth=stencil_extent)
     end if
+    if ( LPROF ) call stop_timing( id_halo, 'atl.w3h_lookup_halo' )
 
+    if ( LPROF ) call start_timing( id_kernel, 'atl.w3h_lookup_kernel' )
     !$omp parallel default(shared), private(cell)
     !$omp do schedule(static)
     do cell = loop0_start, loop0_stop
@@ -230,6 +237,7 @@ module invoke_adj_w3h_adv_upd_lookup_mod
     end do
     !$omp end do
     !$omp end parallel
+    if ( LPROF ) call stop_timing( id_kernel, 'atl.w3h_lookup_kernel' )
 
     !
     ! Set halos dirty/clean for fields modified in the above loop

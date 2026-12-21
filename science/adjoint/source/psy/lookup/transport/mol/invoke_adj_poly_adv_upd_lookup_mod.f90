@@ -27,6 +27,7 @@ module invoke_adj_poly_adv_upd_lookup_mod
     use adj_poly_adv_upd_lookup_kernel_mod, only: adj_poly_adv_upd_lookup_code
     use mesh_mod, only: mesh_type
     use stencil_2D_dofmap_mod, only: stencil_2D_dofmap_type, STENCIL_2D_CROSS
+    use timing_mod, only: start_timing, stop_timing, tik, LPROF
     integer(kind=i_def), intent(in) :: nsets, nindices
     type(r_tran_field_type), intent(in) :: advective, reconstruction, wind, wind_dir
     type(integer_field_type), intent(in) :: lookup_poly_adv_upd_field, num_sets_poly_adv_upd_field
@@ -56,6 +57,9 @@ module invoke_adj_poly_adv_upd_lookup_mod
     integer(kind=i_def), pointer :: wind_stencil_size(:,:)
     integer(kind=i_def), pointer :: wind_stencil_dofmap(:,:,:,:)
     type(stencil_2D_dofmap_type), pointer :: wind_stencil_map
+    integer(tik) :: id_halo
+    integer(tik) :: id_kernel
+    integer(tik) :: id_zero
 
     nullify( num_sets_poly_adv_upd_field_data, lookup_poly_adv_upd_field_data, &
              wind_dir_data, wind_data, reconstruction_data, advective_data, &
@@ -143,6 +147,7 @@ module invoke_adj_poly_adv_upd_lookup_mod
     !
     ! Call kernels and communication routines
     !
+    if ( LPROF ) call start_timing( id_halo, 'atl.wtheta_hori_halo' )
     if (wind_proxy%is_dirty(depth=stencil_extent)) then
       call wind_proxy%halo_exchange(depth=stencil_extent)
     end if
@@ -154,7 +159,9 @@ module invoke_adj_poly_adv_upd_lookup_mod
     if (wind_dir_proxy%is_dirty(depth=stencil_extent)) then
       call wind_dir_proxy%halo_exchange(depth=stencil_extent)
     end if
+    if ( LPROF ) call stop_timing( id_halo, 'atl.wtheta_hori_halo' )
 
+    if ( LPROF ) call start_timing( id_kernel, 'atl.wtheta_hori_kernel' )
     !$omp parallel default(shared), private(cell)
     !$omp do schedule(static)
     do cell = loop0_start, loop0_stop, 1
@@ -167,6 +174,7 @@ module invoke_adj_poly_adv_upd_lookup_mod
     end do
     !$omp end do
     !$omp end parallel
+    if ( LPROF ) call stop_timing( id_kernel, 'atl.wtheta_hori_kernel' )
 
     !
     ! Set halos dirty/clean for fields modified in the above loop
@@ -174,6 +182,7 @@ module invoke_adj_poly_adv_upd_lookup_mod
     call advective_proxy%set_dirty()
     call reconstruction_proxy%set_dirty()
     !
+    if ( LPROF ) call start_timing( id_zero, 'atl.wtheta_hori_zero' )
     !$omp parallel default(shared), private(df)
     !$omp do schedule(static)
     do df = loop1_start, loop1_stop, 1
@@ -182,6 +191,7 @@ module invoke_adj_poly_adv_upd_lookup_mod
     end do
     !$omp end do
     !$omp end parallel
+    if ( LPROF ) call stop_timing( id_zero, 'atl.wtheta_hori_zero' )
     !
     ! Set halos dirty/clean for fields modified in the above loop
     !

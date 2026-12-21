@@ -59,6 +59,7 @@ contains
     ! Internal variables
     integer(kind=i_def) :: imr
     integer(tik)        :: id
+    integer(tik)        :: id_field_transport
 
     if ( LPROF ) call start_timing( id, 'atl_mois_mixing_ratio_transport' )
 
@@ -81,9 +82,11 @@ contains
 
       ! Simply transport all the mixing ratio fields as they are in Wtheta
       do imr = nummr_to_transport, 1, -1
+        if ( LPROF ) call start_timing( id_field_transport, 'atl.mois_transport_field' )
         call atl_transport_field( mr_out(imr), mr_in(imr), ls_mr_in(imr), &
                                   tl_transport_controller, transport_metadata, &
                                   adj_lookup_table_cache )
+        if ( LPROF ) call stop_timing( id_field_transport, 'atl.mois_transport_field' )
       end do
 
     ! ------------------------------------------------------------------------ !
